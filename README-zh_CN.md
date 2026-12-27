@@ -58,7 +58,7 @@ DoubanRatingForMovie 是一个应用于[篡改猴](https://www.tampermonkey.net/
 
 在电影播放页面展示豆瓣评分：
 
-![migu-play-page](https://blog-1255335783.cos.ap-guangzhou.myqcloud.com/DoubanRatingForMovie/README/migu-play-page.png)
+![migu-play-page-v2](https://blog-1255335783.cos.ap-guangzhou.myqcloud.com/DoubanRatingForMovie/README/migu-play-page-v2.png)
 
 ### [爱壹帆](https://www.iyf.tv/)
 

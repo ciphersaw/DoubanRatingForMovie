@@ -58,7 +58,7 @@ Display Douban rating in movie play page:
 
 Display Douban rating in movie play page:
 
-![migu-play-page](https://blog-1255335783.cos.ap-guangzhou.myqcloud.com/DoubanRatingForMovie/README/migu-play-page.png)
+![migu-play-page-v2](https://blog-1255335783.cos.ap-guangzhou.myqcloud.com/DoubanRatingForMovie/README/migu-play-page-v2.png)
 
 ### [AIYIFAN](https://www.iyf.tv/)
 

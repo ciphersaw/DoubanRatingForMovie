@@ -2,7 +2,7 @@
 // @name         DoubanRatingForMovie
 // @name:zh-CN   在线电影添加豆瓣评分
 // @namespace    https://github.com/ciphersaw/DoubanRatingForMovie
-// @version      1.4.3
+// @version      1.4.4
 // @description  Display Douban rating for online movies such as Tencent Video, iQIYI, Youku, bilibili, Migu Video, Olevod, AIYIFAN and so on.
 // @description:zh-CN  在腾讯视频、爱奇艺、优酷、哔哩哔哩、咪咕视频、欧乐影院、爱壹帆等主流电影网站上显示豆瓣评分。
 // @author       CipherSaw
@@ -583,20 +583,8 @@ async function MIGU_setRating() {
         logger.error(`MIGU_waitForTitle: id=${id} error=${error}`);
         return;
     }
-    let director = '';
-    try {
-        director = await MIGU_waitForDirector(1000, 10);
-    } catch (error) {
-        logger.error(`MIGU_waitForDirector: id=${id} error=${error}`);
-        return;
-    }
-    let year = '';
-    try {
-        year = await MIGU_waitForYear(1000, 10);
-    } catch (error) {
-        logger.error(`MIGU_waitForYear: id=${id} error=${error}`);
-        return;
-    }
+    const director = MIGU_getDirector();
+    const year = MIGU_getYear();
     getDoubanRating(`migu_${id}`, title, director, year)
         .then(data => {
             MIGU_setMainRating(data.ratingNums, data.url);
@@ -612,34 +600,44 @@ function MIGU_getID() {
 }
 
 function MIGU_waitForTitle(delay, iterations) {
-    const selector = '.episodeTitle';
-    return waitForElement(selector, delay, iterations, obj => {
-        const suffixRegex = /（.*）$/;
-        return obj.text().trim().replace(suffixRegex, '');
-    });
+    const selector = '.vod-info-wrap .vod-title-row h2';
+    return waitForElement(selector, delay, iterations, obj => obj.text().trim());
 }
 
-function MIGU_waitForDirector(delay, iterations) {
-    const selector = '.program_info .tag:first-child';
-    return waitForElement(selector, delay, iterations, obj => {
-        const directorText = obj.text().trim();
-        const directors = /^导演：\s*(.+)$/.exec(directorText);
-        return directors ? directors[1] : '';
-    });
+function MIGU_getDirector() {
+    // The new page does not render the director in DOM, but embeds it in window.__CONTENT_INFO__.
+    const info = MIGU_getContentInfo();
+    return info && info.director ? info.director.trim().split(/\s+/)[0] : '';
 }
 
-function MIGU_waitForYear(delay, iterations) {
-    const selector = '.video_tags';
-    return waitForElement(selector, delay, iterations, obj => {
-        const yearText = obj.text().trim();
-        const year = /(\d{4})/.exec(yearText);
-        return year ? year[1] : '';
-    });
+function MIGU_getYear() {
+    const info = MIGU_getContentInfo();
+    if (info && info.year) {
+        return info.year.trim();
+    }
+    const yearText = $('.vod-info-wrap .vod-meta-row .vod-meta-text').text().trim();
+    const year = /\d{4}/.exec(yearText);
+    return year ? year[0] : '';
 }
 
 function MIGU_setMainRating(ratingNums, url) {
-    let ratingObj = $('.video_tags');
-    ratingObj.append(`<a data-v-1de0f319 href="${url}" target="_blank">豆瓣评分：${ratingNums}</a>`);
+    const doubanLink = `<a href="${url}" target="_blank" style="margin-left:12px;color:#ff8000">豆瓣${ratingNums}</a>`;
+    const scoreObj = $('.vod-info-wrap .vod-meta-row .vod-meta-text .vod-hot');
+    if (scoreObj.length > 0) {
+        scoreObj.after(doubanLink);
+    } else {
+        $('.vod-info-wrap .vod-meta-row .vod-meta-text').prepend(doubanLink);
+    }
+}
+
+function MIGU_getContentInfo() {
+    const allInfo = window.__CONTENT_INFO__;
+    const contentInfo = allInfo && allInfo[MIGU_getID()];
+    if (!contentInfo) {
+        return null;
+    }
+    const pageInfo = contentInfo['1'] || Object.values(contentInfo)[0];
+    return pageInfo && pageInfo.body && pageInfo.body.data ? pageInfo.body.data : null;
 }
 
 function MIGU_bypassSecurityCheck() {
