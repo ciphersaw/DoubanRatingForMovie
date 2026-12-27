@@ -9,8 +9,10 @@
 // @match        *://*.olehdtv.com/index.php*
 // @match        *://*.olevod.com/details*
 // @match        *://*.olevod.com/player/vod/*
+// @match        *://*.olevod.com/
 // @match        *://*.olevod.tv/details*
 // @match        *://*.olevod.tv/player/vod/*
+// @match        *://*.olevod.tv/
 // @match        *://v.qq.com/x/cover/*
 // @match        *://www.iqiyi.com/v_*
 // @match        *://v.youku.com/v_show/*
@@ -68,6 +70,7 @@ const logger = new Logger('INFO');
 const TERM_OF_VALID_CACHE = 1;
 const PERIOD_OF_CLEARING_CACHE = 1;
 const DOUBAN_RATING_API = 'https://www.douban.com/search?cat=1002&q=';
+let OLEVOD_titleObserver = null;
 
 (function () {
     initConfigMenu();
@@ -177,7 +180,45 @@ function OLEHDTV_isPlayPage() {
 }
 
 // ==OLEVOD==
-async function OLEVOD_setRating() {
+function OLEVOD_setRating() {
+    // Avoid duplicate initialization when the script is injected again after SPA navigation.
+    if (window.__doubanRatingForMovieOLEVODStarted) {
+        return;
+    }
+    window.__doubanRatingForMovieOLEVODStarted = true;
+
+    OLEVOD_setRating_SPA();
+    // Set MutationObserver for changing page.
+    let lastUrl = location.href;
+    const urlObserver = new MutationObserver(observerCallback);
+    urlObserver.observe(document, {subtree: true, childList: true});
+
+    // Also watch SPA navigation triggered by the History API.
+    ['pushState', 'replaceState'].forEach(function (method) {
+        const original = history[method];
+        history[method] = function (...args) {
+            original.apply(this, args);
+            observerCallback();
+        };
+    });
+    window.addEventListener('popstate', observerCallback);
+
+    function observerCallback() {
+        if (location.href !== lastUrl) {
+            lastUrl = location.href;
+            OLEVOD_setRating_SPA();
+        }
+    }
+}
+
+async function OLEVOD_setRating_SPA() {
+    // Remove the Douban rating of the previous page.
+    OLEVOD_removeMainRating();
+    // Check if the current URL is a movie detail or play page.
+    if (!OLEVOD_isDetailPage() && !OLEVOD_isPlayPage()) {
+        return;
+    }
+
     const id = OLEVOD_getID();
     let title = '';
     try {
@@ -197,6 +238,20 @@ async function OLEVOD_setRating() {
         .catch(err => {
             OLEVOD_setMainRating("N/A", DOUBAN_RATING_API + encodeSpaces(title));
         });
+}
+
+function OLEVOD_removeMainRating() {
+    if (OLEVOD_titleObserver) {
+        OLEVOD_titleObserver.disconnect();
+        OLEVOD_titleObserver = null;
+    }
+    $('.pc-container .info .label.douban-rating').remove();
+    let ratingObj = $('#pane-first .tab-label .wes[data-douban-original-html]');
+    const originalHTML = ratingObj.attr('data-douban-original-html');
+    if (originalHTML !== undefined) {
+        ratingObj.html(originalHTML);
+        ratingObj.removeAttr('data-douban-original-html');
+    }
 }
 
 function OLEVOD_getID() {
@@ -255,34 +310,26 @@ function OLEVOD_getYear() {
 }
 
 function OLEVOD_setMainRating(ratingNums, url) {
+    // Remove the Douban rating of the previous page.
+    OLEVOD_removeMainRating();
     if (OLEVOD_isDetailPage()) {
         let ratingObj = $('.pc-container .info .label:first-child');
-        ratingObj.before(`<span class="label"><a href="${url}" target="_blank" style="color:white">豆瓣评分：${ratingNums}</a></span>`);
+        ratingObj.before(`<span class="label douban-rating"><a href="${url}" target="_blank" style="color:white">豆瓣评分：${ratingNums}</a></span>`);
 
         // Set MutationObserver for the title element of current page.
         const titleObj = $('.pc-container .info .title');
         if (titleObj.length > 0) {
-            const originalText = titleObj.text().trim();
-            const observer = new MutationObserver(observerCallback);
-            observer.observe(titleObj[0], { subtree: true, characterData: true });
+            const originalText = OLEVOD_resolveTitle(titleObj);
+            OLEVOD_titleObserver = new MutationObserver(observerCallback);
+            OLEVOD_titleObserver.observe(titleObj[0], {subtree: true, childList: true, characterData: true});
 
-            function observerCallback(mutations, observer) {
-                mutations.forEach(function (mutation) {
-                    // Check if the character data is changed.
-                    if (mutation.type === 'characterData') {
-                        const changedText = mutation.target.data.trim();
-                        // If the movie page is reloaded by AJAX,
-                        // remove the Douban rating of current page and reset for the new page.
-                        if (originalText !== changedText) {
-                            let ratingObj = $('.pc-container .info .label:first-child');
-                            if (/豆瓣/.test(ratingObj.text().trim())) {
-                                ratingObj.remove();
-                            }
-                            observer.disconnect();
-                            OLEVOD_setRating();
-                        }
-                    }
-                });
+            function observerCallback() {
+                // If the movie page is reloaded by AJAX,
+                // remove the Douban rating of current page and reset for the new page.
+                if (originalText !== OLEVOD_resolveTitle(titleObj)) {
+                    OLEVOD_removeMainRating();
+                    OLEVOD_setRating_SPA();
+                }
             }
         }
     } else if (OLEVOD_isPlayPage()) {
@@ -292,10 +339,10 @@ function OLEVOD_setMainRating(ratingNums, url) {
         const originalText = clone.text().trim();
         const array = originalText.split(/ +/);
         if (array.length === 2) {
+            ratingObj.attr('data-douban-original-html', ratingObj.html());
             const revisedHTML = `${array[0]} <a href="${url}" target="_blank" style="color:#798499">豆瓣${ratingNums}</a>/${array[1]}`;
             ratingObj.html(revisedHTML);
         }
-
     }
 }
 
